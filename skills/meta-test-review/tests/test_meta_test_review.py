@@ -1,7 +1,7 @@
 """Controller tests for the read-only Meta-test CLI.
 
 The scripted answers stand in for a reviewing Agent on the OCR pad example
-(Case 1). They test the CLI's order, visibility, mechanical
+. They test the CLI's order, visibility, mechanical
 checks and merge; they do not test whether an Agent reads correctly.
 """
 import json
@@ -64,7 +64,10 @@ A2 = done({
             "pass_criterion": {"text": "每邊距離 ≤ 3 像素", "spec_quote": "不超過 3 像素"},
             "expected_gold": {"kind": "spec", "description": "3 像素來自 Spec 第 2 節"},
             "expected_observed": {"how_obtained": "跑真的 OCR 拿框，從圖片量墨跡", "how_tested": "逐框逐邊比距離"},
-            "cases": cases("S1"),
+            "cases": cases("S1") + [
+                {"id": "S1-mu", "kind": "mutation", "description": "把門檻改成 9", "spec_expects": "fail"},
+                {"id": "S1-me", "kind": "metamorphic", "description": "整張圖平移", "spec_expects": "unchanged"},
+            ],
         },
         {
             "sub_item_id": "S2",
@@ -73,6 +76,7 @@ A2 = done({
             "expected_gold": {"kind": "spec", "description": "Spec 第 2 節：墨跡不可露在框外"},
             "expected_observed": {"how_obtained": "量整段字的墨跡，不只框內", "how_tested": "檢查框外墨跡像素數為 0"},
             "cases": cases("S2"),
+            "not_applicable": {"mutation": "Spec 沒有門檻可改", "metamorphic": "Spec 沒有不變性要求"},
         },
     ],
     "merge_rule": {"text": "兩條都過才過", "uses_default": True},
@@ -127,13 +131,23 @@ D = {
            "gold_path": [step("門檻", "PAD_LIMIT = 0")],
            "observed_path": [step("框", "boxes = detect_boxes(image)")],
            "expected_vs_actual_gold": "預想 3（Spec），實際 0（寫死）",
-           "gold_matches_expected": "no", "paths_influence_each_other": "no"},
+           "gold_matches_expected": "no",
+           "expected_vs_actual_observed": "預想真的 OCR 加量框外墨跡，實際只量框內",
+           "observed_matches_expected": "no", "alternative_observed_satisfies_spec": "no",
+           "paths_influence_each_other": "no"},
     "D4": {"verdict": "fail", "reason": "代理指標沒配套", "evidence": ["A2 S1", "B5 criterion"],
            "findings": [finding("4", "pad 被截在 0 以上，縮進字裡也是 0")],
            "comparisons": [{"sub_item_id": "S1", "same_as_spec": "no", "difference": "pad≤0 而非每邊≤3"},
                            {"sub_item_id": "S2", "same_as_spec": "no", "difference": "沒檢查框外墨跡"}]},
-    "D6": {"verdict": "pass", "reason": "R2 是門檻，Spec 有提", "evidence": ["C extra R2"],
-           "extras": [{"route_id": "R2", "classification": "spec_mentions", "spec_quote": "不超過 3 像素", "why": "門檻"}]},
+    "D5": {"verdict": "fail", "reason": "N4 沒被用到", "evidence": ["B3 N4"],
+           "findings": [finding("5", "框外墨跡沒流進結論")],
+           "usages": [{"needed_id": "N1", "used": "yes", "route_ids": ["R1"], "why": "框"},
+                      {"needed_id": "N2", "used": "yes", "route_ids": ["R1"], "why": "墨跡"},
+                      {"needed_id": "N3", "used": "yes", "route_ids": ["R1"], "why": "框"},
+                      {"needed_id": "N4", "used": "no", "why": "沒拿"}]},
+    "D6": {"verdict": "pass", "reason": "R2 是門檻，Spec 有提", "evidence": ["B2 R2"],
+           "extras": [{"route_id": "R1", "classification": "needed_by_spec", "needed_id": "N1", "why": "框與墨跡"},
+                      {"route_id": "R2", "classification": "spec_mentions", "spec_quote": "不超過 3 像素", "why": "門檻"}]},
     "D7": {"verdict": "fail", "reason": "沒拿到框時判過", "evidence": ["B4 N1"],
            "findings": [finding("7", "OCR 回傳空清單時直接過", [ln("for box in boxes:")["line"]])],
            "checks": [{"needed_id": n, "acceptable": "no" if n in ("N1", "N3") else "unclear", "why": "見 B4"} for n in ("N1", "N2", "N3", "N4")]},
@@ -148,9 +162,11 @@ D = {
            "findings": [finding("warrant", "文字框縮進字裡 pad 也是 0")],
            "warrant": "因為每個框 pad ≤ 0，所以文字框貼緊文字",
            "applications": [
-               {"case_id": c["id"], "x_holds": x, "s_holds": s_, "why": "見例子"}
+               {"case_id": c["id"], "x_holds": x, "s_holds": s_, "why": "見例子", "evidence": ["B3", "B5"],
+                **({"x_holds_after": x, "s_holds_after": s_} if c["spec_expects"] == "unchanged" else {})}
                for item in A2["output"]["items"] for c in item["cases"]
-               for x, s_ in [{"ht": ("yes", "yes"), "he": ("no", "no"), "t1": ("yes", "yes"), "t2": ("yes", "no")}[c["id"].split("-")[1]]]
+               for x, s_ in [{"ht": ("yes", "yes"), "he": ("no", "no"), "t1": ("yes", "yes"), "t2": ("yes", "no"),
+                              "mu": ("no", "no"), "me": ("yes", "yes")}[c["id"].split("-")[1]]]
            ]},
 }
 
@@ -158,7 +174,8 @@ D = {
 class CLITest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.run_dir = Path(self.tmp.name) / "run"
+        self.root = Path(self.tmp.name) / "sessions"
+        self.run_dir = Path(self.tmp.name) / "unstarted"
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -169,12 +186,25 @@ class CLITest(unittest.TestCase):
             self.fail(f"{args} → {p.returncode}\n{p.stdout}\n{p.stderr}")
         return p
 
-    def start(self, target=PAD):
-        self.cli("start", "--spec", str(SPEC), "--target", str(target), "--run", str(self.run_dir))
+    def cli_start(self, *args, ok=(0,)):
+        """start prints JSON; the round directory comes from it (the caller never picks one)."""
+        p = self.cli("start", "--sessions-root", str(self.root), *args, ok=ok)
+        try:
+            info = json.loads(p.stdout)
+        except ValueError:
+            return p
+        self.info = info
+        self.run_dir = Path(info["run"])
+        return p
+
+    def start(self, target=PAD, *extra):
+        self.cli_start("--spec", str(SPEC), "--target", str(target), *extra)
 
     def answer(self, name, payload, ok=(0,)):
         self.cli("next", "--run", str(self.run_dir), *(["--item", name] if name.startswith("D") else []))
         f = Path(self.tmp.name) / f"{name}.json"
+        if not name.startswith("D") and "context_declaration" not in payload and payload.get("status") == "done":
+            payload = {**payload, "context_declaration": "fresh"}
         f.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         return self.cli("submit", "--run", str(self.run_dir), name, str(f), ok=ok)
 
@@ -197,12 +227,12 @@ class CLITest(unittest.TestCase):
         c = self.state()["C"]
         self.assertEqual(c["needed_not_obtained"], ["N4"])
         self.assertEqual(c["extra_routes"], ["R2"])
-        for name in ["D1", "D3", "D4", "D6", "D7", "D8", "DW"]:
+        for name in ["D1", "D3", "D4", "D5", "D6", "D7", "D8", "DW"]:
             self.answer(name, done(D[name]))
         code, rep = self.report()
         self.assertEqual((code, rep["result"]), (1, "fail"))
         qs = {f["question"] for f in rep["findings"]}
-        self.assertTrue({"1", "2", "4", "7", "8", "warrant", "independence"} <= qs, qs)
+        self.assertTrue({"1", "2", "4", "5", "7", "8", "warrant", "independence"} <= qs, qs)
         self.assertTrue(all(f["reason"] for f in rep["findings"]))
 
     def test_observed_steps_cannot_see_stage_a(self):
