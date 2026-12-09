@@ -17,7 +17,7 @@ triggers:
 ## 先選一個入口
 
 - **輕度掃描（預設）**：讀 `playbook.md`，一個人照著做完。這是 CLI 的文字版，內容完整，不需要別的檔案。
-- **CLI（重）**：只有在使用者明確要求正式留證據、或明確指定用 CLI 時才用。預設只開一個 subagent 負責整個審查；沒有被要求就不要多開。
+- **CLI（重）**：只有在使用者明確要求正式留證據、或明確指定用 CLI 時才用。可以派 subagent 來做，但預設只派一個負責整個審查（或乾脆自己直接做）；使用者沒要求就不要派多個。
 
 CLI 模式的做法：直接執行 `python scripts/meta_test_review.py --help`，再 `start`，之後照每次輸出的 `next_action` 走。每個指令的 stdout 只有一個 JSON 物件；每一步該做什麼、答案格式與標準，CLI 會在那一步才給你。**不要預先去讀這個資料夾裡的其他檔案，也不要自己找背景資料。** 狀態在 `sessions/<id>/rounds/round-N/`，最後由 `report` 產生 `report.json` 與 `report.md`。
 

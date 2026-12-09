@@ -81,6 +81,8 @@ class DocsMode(unittest.TestCase):
         skill = (HERE.parent / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("playbook.md", skill)
         self.assertIn("--help", skill)
+        self.assertIn("預設只派一個", skill)
+        self.assertIn("預設只派一個", (HERE.parent / "playbook.md").read_text(encoding="utf-8"))
         self.assertNotIn("ref/", skill, "CLI-mode agents must not be told where ref is")
         for p in (HERE.parent / "prompts").glob("*.md"):
             self.assertNotIn("ref/", p.read_text(encoding="utf-8"), p.name)
