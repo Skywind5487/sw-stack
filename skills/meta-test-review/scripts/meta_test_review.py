@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only Meta-test CLI (ADR-0031).
+"""Read-only Meta-test CLI.
 
 The CLI owns the order of Steps, what each Step may see, locks, the
 mechanical checks and the final merge. The reviewing Agent only reads,
@@ -41,7 +41,7 @@ QUESTION = {
 }
 
 # What each Step may see. Two answers that are later compared must not see
-# each other (ADR-0031, independence of gold and observed).
+# each other.
 INPUTS: dict[str, list[str]] = {
     "A1": ["docstring", "spec"],
     "A2": ["spec", "A1"],
@@ -578,7 +578,7 @@ def cmd_report(a):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="唯讀 Meta-test（ADR-0031）")
+    p = argparse.ArgumentParser(description="唯讀 Meta-test")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("start"); s.add_argument("--spec", required=True); s.add_argument("--target", required=True)
     s.add_argument("--docstring"); s.add_argument("--run", required=True); s.set_defaults(f=cmd_start)

@@ -1,4 +1,4 @@
-"""Pydantic records for the read-only Meta-test (ADR-0031).
+"""Pydantic records for the read-only Meta-test.
 
 Code checks only what needs no meaning: fields present, enumerations,
 ids that must match, and verdicts that contradict their own answers.

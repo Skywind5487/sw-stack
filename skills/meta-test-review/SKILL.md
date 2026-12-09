@@ -2,11 +2,9 @@
 name: meta-test-review
 description: "Review whether a Target Test is written correctly by reading its Spec and code, without running it."
 version: 0.1.0
-author: skywind5487
 license: MIT
 metadata:
-  hermes:
-    tags: [meta-test, test-review, read-only]
+  tags: [meta-test, test-review, read-only]
 triggers:
   - Review whether a Target Test is correct
   - Run the Meta-test on a test file
@@ -14,7 +12,7 @@ triggers:
 
 # Meta-test review（唯讀）
 
-判斷一份 Target Test「寫得對不對」，只讀 Spec 和 Target Test，不跑被測物。Target Test「過不過」不在這裡（Level 2）。依據：hermes-profile 的 ADR-0031（此 repo 不附 ADR，見根目錄 README）。
+判斷一份 Target Test「寫得對不對」，只讀 Spec 和 Target Test，不跑被測物。Target Test「過不過」不在這裡（Level 2）。
 
 ## 怎麼跑
 

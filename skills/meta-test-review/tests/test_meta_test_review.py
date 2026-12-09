@@ -1,7 +1,7 @@
-"""Controller tests for the read-only Meta-test CLI (ADR-0031).
+"""Controller tests for the read-only Meta-test CLI.
 
 The scripted answers stand in for a reviewing Agent on the OCR pad example
-(sky Case 1 / issue 238). They test the CLI's order, visibility, mechanical
+(Case 1). They test the CLI's order, visibility, mechanical
 checks and merge; they do not test whether an Agent reads correctly.
 """
 import json
