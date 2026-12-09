@@ -49,6 +49,9 @@ class Envelope(Strict):
     evidence: list[str] = []
     question: Optional[str] = None
     output: Optional[dict] = None
+    # Self-declaration required on A/B steps in two-agent mode (the default).
+    # It is a pledge, not proof: the CLI cannot see the reviewer's context.
+    context_declaration: Optional[Literal["fresh", "seen_other_side"]] = None
 
     @model_validator(mode="after")
     def _exit_needs_reason(self):
@@ -112,6 +115,9 @@ class Case(Strict):
 
 
 REQUIRED_CASE_KINDS = {"happy_true", "happy_error", "type1", "type2"}
+# planned mutations and metamorphic relations are part of the lock.
+# Each is either planned (at least one case) or explicitly justified as not applicable.
+PLANNED_KINDS = ("mutation", "metamorphic")
 
 
 class A2Item(Strict):
@@ -121,12 +127,24 @@ class A2Item(Strict):
     expected_gold: GoldSource
     expected_observed: ExpectedObserved
     cases: list[Case] = Field(min_length=4)
+    not_applicable: dict[str, str] = {}
 
     @model_validator(mode="after")
     def _case_kinds(self):
-        missing = REQUIRED_CASE_KINDS - {c.kind for c in self.cases}
+        kinds = {c.kind for c in self.cases}
+        missing = REQUIRED_CASE_KINDS - kinds
         if missing:
             raise ValueError(f"cases 缺少種類：{sorted(missing)}")
+        for k, why in self.not_applicable.items():
+            if k not in PLANNED_KINDS:
+                raise ValueError(f"not_applicable 只能填 {PLANNED_KINDS}，不能填 {k}")
+            if not why.strip():
+                raise ValueError(f"not_applicable[{k}] 要寫理由")
+            if k in kinds:
+                raise ValueError(f"{k} 已經有 case，不可又標不適用")
+        for k in PLANNED_KINDS:
+            if k not in kinds and k not in self.not_applicable:
+                raise ValueError(f"{k} 要嘛至少預想一個 case，要嘛在 not_applicable 寫理由")
         return self
 
 
@@ -251,6 +269,10 @@ class Judgment(Strict):
     evidence: list[str] = Field(min_length=1)
     findings: list[Finding] = []
 
+    # `_problem` is True when any answer the Agent itself gave is "no" or
+    # "unclear" in the unsupportive direction: pass is then rejected
+    # (uncertainty never becomes pass). Code does not decide
+    # which answer is true, only that the verdict agrees with the answers.
     def _problem(self) -> bool:  # overridden per item
         return False
 
@@ -275,7 +297,7 @@ class D1Out(Judgment):
     endpoints: list[EndpointJudgment] = Field(min_length=1)
 
     def _problem(self):
-        return any(e.acceptable == "no" for e in self.endpoints)
+        return any(e.acceptable != "yes" for e in self.endpoints)
 
 
 class D3Out(Judgment):
@@ -283,10 +305,22 @@ class D3Out(Judgment):
     observed_path: list[PathStep] = Field(min_length=1)
     expected_vs_actual_gold: str = Field(min_length=1)
     gold_matches_expected: YesNo
+    expected_vs_actual_observed: str = Field(min_length=1)
+    observed_matches_expected: YesNo
+    # Literal path identity is not required: a different observed path is fine
+    # if the Agent judges it still satisfies the Spec (with a reason).
+    alternative_observed_satisfies_spec: Optional[YesNo] = None
     paths_influence_each_other: YesNo
 
+    @model_validator(mode="after")
+    def _alt(self):
+        if self.observed_matches_expected != "yes" and self.alternative_observed_satisfies_spec is None:
+            raise ValueError("observed 跟預想不同（或不確定）時，要回答 alternative_observed_satisfies_spec")
+        return self
+
     def _problem(self):
-        return self.paths_influence_each_other == "yes" or self.gold_matches_expected == "no"
+        observed_ok = self.observed_matches_expected == "yes" or self.alternative_observed_satisfies_spec == "yes"
+        return self.paths_influence_each_other != "no" or self.gold_matches_expected != "yes" or not observed_ok
 
 
 class Comparison(Strict):
@@ -300,12 +334,18 @@ class D4Out(Judgment):
     comparisons: list[Comparison] = Field(min_length=1)
 
     def _problem(self):
-        return any(c.same_as_spec == "no" and not c.accompanying_measures for c in self.comparisons)
+        return any(
+            c.same_as_spec == "unclear" or (c.same_as_spec == "no" and not c.accompanying_measures)
+            for c in self.comparisons
+        )
 
 
 class Extra(Strict):
+    """Agent's classification of one B2 route (every route, not only those C hints at)."""
+
     route_id: str
-    classification: Literal["spec_mentions", "spec_silent", "plumbing"]
+    classification: Literal["needed_by_spec", "spec_mentions", "spec_silent", "plumbing", "unclear"]
+    needed_id: Optional[str] = None
     spec_quote: Optional[str] = None
     why: str = Field(min_length=1)
 
@@ -313,14 +353,39 @@ class Extra(Strict):
     def _quote(self):
         if self.classification == "spec_mentions" and not self.spec_quote:
             raise ValueError("spec_mentions 要附 spec_quote")
+        if self.classification == "needed_by_spec" and not self.needed_id:
+            raise ValueError("needed_by_spec 要填 needed_id")
         return self
 
 
 class D6Out(Judgment):
-    extras: list[Extra] = []
+    extras: list[Extra] = Field(min_length=1)
 
     def _problem(self):
-        return any(e.classification == "spec_silent" for e in self.extras)
+        return any(e.classification in ("spec_silent", "unclear") for e in self.extras)
+
+
+class Usage(Strict):
+    needed_id: str
+    used: YesNo
+    route_ids: list[str] = []
+    why: str = Field(min_length=1)
+
+
+class D5Out(Judgment):
+    """Q5: is each datum the Spec needs actually used by a route into the conclusion?"""
+
+    usages: list[Usage] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _used_needs_route(self):
+        for u in self.usages:
+            if u.used == "yes" and not u.route_ids:
+                raise ValueError(f"{u.needed_id} 填 used=yes 要列出 route_ids")
+        return self
+
+    def _problem(self):
+        return any(u.used != "yes" for u in self.usages)
 
 
 class HandlingCheck(Strict):
@@ -333,7 +398,7 @@ class D7Out(Judgment):
     checks: list[HandlingCheck] = Field(min_length=1)
 
     def _problem(self):
-        return any(c.acceptable == "no" for c in self.checks)
+        return any(c.acceptable != "yes" for c in self.checks)
 
 
 class Answer(Strict):
@@ -350,25 +415,49 @@ class D8Out(Judgment):
 
     def _problem(self):
         return (
-            self.same_as_spec_merge == "no"
-            or self.any_sub_fail_makes_fail.answer == "no"
-            or self.skipped_or_undetermined_counted_as_pass.answer == "yes"
-            or self.zero_sub_conclusions_pass.answer == "yes"
-            or self.sub_item_left_out.answer == "yes"
+            self.same_as_spec_merge != "yes"
+            or self.any_sub_fail_makes_fail.answer != "yes"
+            or self.skipped_or_undetermined_counted_as_pass.answer != "no"
+            or self.zero_sub_conclusions_pass.answer != "no"
+            or self.sub_item_left_out.answer != "no"
         )
 
 
 class CaseApplication(Strict):
+    """One locked case applied to the warrant.
+
+    For spec_expects=pass/fail cases: x_holds / s_holds only (after-values absent).
+    For spec_expects=unchanged (metamorphic) cases: x_holds / s_holds are the
+    baseline values and x_holds_after / s_holds_after the transformed values.
+    Whether they match the lock is checked by the CLI (context_errors).
+    """
+
     case_id: str
+    # All four values are PREDICTIONS made by reading the Target Test code
+    # statically; nothing is executed (the Meta-test is read-only).
     x_holds: YesNo
     s_holds: YesNo
+    x_holds_after: Optional[YesNo] = None
+    s_holds_after: Optional[YesNo] = None
     why: str = Field(min_length=1)
+    evidence: list[str] = Field(min_length=1, description="static evidence for the prediction, e.g. line numbers")
+
+    @property
+    def uncertain(self) -> bool:
+        return "unclear" in (self.x_holds, self.s_holds, self.x_holds_after, self.s_holds_after)
 
     @property
     def breaks_warrant(self) -> bool:
-        return (self.x_holds == "yes" and self.s_holds == "no") or (
-            self.x_holds == "no" and self.s_holds == "yes"
-        )
+        """Warrant predicate: in every state of the case, X and S agree.
+        X=yes with S=no (or the reverse) is a counterexample in ANY state,
+        even when both are invariant before/after. Uncertainty never supports pass.
+        Whether the locked metamorphic relation itself holds is a separate
+        predicate (`relation_inconsistent`, compared with the lock by the CLI)."""
+        if self.uncertain:
+            return True
+        if self.x_holds != self.s_holds:
+            return True
+        return self.x_holds_after is not None and self.s_holds_after is not None and self.x_holds_after != self.s_holds_after
 
 
 class DWOut(Judgment):
@@ -397,6 +486,7 @@ STEP_MODELS = {
     "D1": D1Out,
     "D3": D3Out,
     "D4": D4Out,
+    "D5": D5Out,
     "D6": D6Out,
     "D7": D7Out,
     "D8": D8Out,
