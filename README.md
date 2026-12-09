@@ -8,7 +8,7 @@ A release repo of selected skills. Day-to-day development happens elsewhere; onl
 
 | Skill | Version |
 |---|---|
-| `skills/meta-test-review` — read-only Meta-test | 0.1.0 |
+| `skills/meta-test-review` — read-only Meta-test | 0.2.0 |
 
 `SOURCE_COMMIT` records the upstream commit the copy came from.
 
@@ -16,18 +16,29 @@ A release repo of selected skills. Day-to-day development happens elsewhere; onl
 
 It judges whether a **Target Test is written correctly** by reading only its Spec and its code, without running the code under test. Whether the Target Test *passes* is a separate question and out of scope.
 
+## Two entry points
+
+`skills/meta-test-review/SKILL.md` is a short router with two entries:
+
+- **Light scan (default):** `playbook.md`, a complete text version of the review. One reviewer reads it and follows it; unknown answers do not stop the review, and a missing Spec is guessed with a visible warning.
+- **CLI (heavy):** the strict staged flow, used only when asked for. Run `python scripts/meta_test_review.py --help` and follow `next_action`.
+
+Background material lives in `skills/meta-test-review/ref/` (start at `ref/README.md`). The CLI deliberately never points to it, so an Agent driving the CLI only sees what each step hands it.
+
+## Decisions
+
+Design decisions are recorded in the development repository; this repository only ships the results.
+
 ## Usage
 
 Requires Python 3.10+ and `pydantic`.
 
 ```sh
 cd skills/meta-test-review
-python scripts/meta_test_review.py start --spec SPEC.md --target TARGET_TEST.py --run RUN_DIR
+python scripts/meta_test_review.py --help
 python -m unittest discover -s tests    # controller tests
 ```
 
-See `skills/meta-test-review/SKILL.md` for the full flow.
-
 ## Self-contained
 
-The CLI reads only its own `prompts/`, `principles/` and `standards/` folders (the judging standards ship with the skill). No other skill, shared standard or design document is needed.
+The CLI reads only its own `prompts/`, `principles/` and `standards/` folders. No other skill, shared standard or design document is needed.
