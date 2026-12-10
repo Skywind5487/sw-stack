@@ -1,7 +1,7 @@
 ---
 name: meta-test-review
 description: "Review whether a Target Test is written correctly by reading its Spec and code, without running it."
-version: 1.0.0
+version: 1.1.0
 license: MIT
 metadata:
   tags: [meta-test, test-review, read-only]
@@ -26,11 +26,25 @@ triggers:
 
 要審很多份 Target Test 時，用 `forms/batch.py`，不要自己拼資料夾。要交的東西與驗收不變，batch 只負責資料夾位置、整合報告與查詢：
 
-- `python3 batch.py start REVIEWS_ROOT --targets TARGETS.json --model 模型名 --run-mode one_agent --agents 1`：建立一次 run，每份 Target Test 一個 `round-1` 資料夾，資料夾裡照「單份」的做法交五份交付項目；交完由 `batch.py check` 統一跑 `check.py`。
-- `python3 batch.py check REVIEWS_ROOT 上次 --root 原始碼根目錄`：對還沒完成的 Target Test 各跑一次 `check.py`，已完成的跳過，最後寫整合報告。
+- `python3 batch.py start REVIEWS_ROOT --targets TARGETS.json --model 模型名 --root 原始碼根目錄 --run-mode one_agent --agents 1`：建立一次 run，每份 Target Test 一個 `round-1` 資料夾，資料夾裡照「單份」的做法交五份交付項目；交完由 `batch.py check` 統一跑 `check.py`。`--root` 會存進 run.json，之後的 check 不用再給。
+- `python3 batch.py check REVIEWS_ROOT 上次 [--only 某個 Target Test 的 id]`：對還沒完成的 Target Test 跑驗收。一次會把資料夾裡已經交出的交付項目全部收完，遇到退件或還沒交的那份就停，已完成的跳過，最後寫整合報告。
 - `python3 batch.py query REVIEWS_ROOT 上次 '{"select":["*"]}'`：只回點名的欄位，沒寫 fields 時回四欄。
 
-整合報告（`integrated-report.md`）第一頁先寫覆蓋與五件事，缺的 Target Test 列在最前面。報告只列問題與源頭，不給修法。
+整合報告（`integrated-report.md`）第一頁先寫覆蓋與五件事，缺的 Target Test 列在最前面。報告只列問題與源頭，不給修法。`query` 的 `status` 欄會寫「等待交 某份」，告訴你下一份要交什麼。
+
+## 常見的坑（給跑審查的人）
+
+每個欄位怎麼填，說明全部寫在 `forms/schema.py` 的欄位註解裡，這裡只指路，不重抄規則。
+- 表單的格式：`forms/schema.py`。`found_at` 是 `{value, reason}`，`value` 是 `{file, line, text}` 物件，不是字串；`test_names` 是 `檔案路徑::測試函式名` 的陣列。
+- 預想的完整性（六種案例各一、needs 與實際的名稱對齊）：`forms/schema.py` 的 `ExpectItem`。缺的只列在整合報告的「完整性」，不會退件，但預想鎖住後就補不了，所以交出前自己對一遍。
+- 九條怎麼合併、哪一條需要哪幾份交付項目：`forms/merge.py`。路線與不變量的形狀：`forms/chain.py`。引用的行號與抄字：`forms/refs.py`。
+- 沒交件不是退件。`check` 遇到還沒交的交付項目只回「尚未交件」，不記退件次數。同一份交出後錯才算退件，退滿三次才收下並標「驗收未過」。
+- 單獨跑 `check.py` 會寫帳本（`ledger.json`）；用 `batch.py check` 才會統一收完所有已交的份，並更新整合報告。
+- 一個檔可能被拆成很多份，因為每個 Target Test（檔案加測試名）是一份。一個檔有十九個測試就是十九份。
+- Spec 自相矛盾：定位在 `spec_conflicts` 寫出矛盾的兩段（至少兩段 Spec 原文）；預想在 `conflict_choices` 逐條寫明採用哪一邊與理由。缺一條就退件。有矛盾的結果最多是暫時通過。
+- Spec 的問題（猜的、缺的、矛盾）是「Spec 缺口」。報告的 `findings` 要標 `kind: "spec_gap"`；Target Test 寫錯才用預設的 `target_error`。Agent 自己的流程紀錄會列在「流程紀錄」，不算進 Target Test 的錯。
+- 路線的盡頭可以在別的檔案（例如同資料夾的 fixture 檔），照樣用 `file` 與 `line` 指過去。
+- 引用抄錯時，退件訊息會附上原檔那一整行，對照著改。
 
 ## 兩種跑法
 
