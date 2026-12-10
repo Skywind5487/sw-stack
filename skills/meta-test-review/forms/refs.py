@@ -1,24 +1,36 @@
 """Reference checks for the deliverables.
+
 Code checks only what needs no understanding: the cited file exists, its fingerprint
 equals the one registered at first receipt, the line is inside the file, and the quoted
 text equals the whole line (head and tail spaces and line endings ignored).
+
 A reference that cannot be checked (file changed during the review, gone, unreadable,
 too big, or not text) is marked 無法驗證 and a problem is recorded in the ledger. It
 does not reject the deliverable.
 """
 from __future__ import annotations
+
 import hashlib
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+
 MAX_BYTES = 2 * 1024 * 1024
+
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
 def _err(kind, loc, zh, msg=""):
     return {"zh": zh, "type": kind, "loc": loc, "msg": msg}
+
+
 def _single(obj, loc):
     return {"file": obj["file"], "start": obj["line"], "end": obj["line"],
             "text": obj["text"], "loc": loc}
+
+
 def collect_refs(name: str, data: dict) -> list[dict]:
     """Every cited reference in a format-valid deliverable, as one shape:
     file, start, end (inclusive), text (what was copied), loc (where it sits in the form)."""
@@ -37,9 +49,11 @@ def collect_refs(name: str, data: dict) -> list[dict]:
             refs.append(_single(r, f"route.{i}"))
         for i, need in enumerate(data.get("needs", [])):
             found = need["found_at"]["value"]
-            if found != "unknown":
+            if found != "pending":
                 refs.append(_single(found, f"needs.{i}.found_at.value"))
     return refs
+
+
 def target_pointing_errors(name: str, data: dict) -> list[dict]:
     """Locate may only cite Spec files. Code can only tell Spec from Target Test by the
     target_path the Agent gave, so this catches a spec reference that points at the Target Test."""
@@ -50,8 +64,12 @@ def target_pointing_errors(name: str, data: dict) -> list[dict]:
                  "定位的引用指向 Target Test：定位只能引 Spec 檔", s["file"])
             for i, s in enumerate(data.get("spec_refs", []))
             if os.path.normpath(s["file"]) == target]
+
+
 def _norm(text: str) -> str:
     return "\n".join(line.strip() for line in text.splitlines()).strip()
+
+
 def _load(file: str, root: Path, ledger: dict) -> dict:
     """Return {'status': 'ok', 'lines': [...]}, {'status': 'missing'} or
     {'status': 'unverifiable', 'reason': ...}. Registers the fingerprint on first receipt."""
@@ -79,6 +97,8 @@ def _load(file: str, root: Path, ledger: dict) -> dict:
     elif registered["sha256"] != digest:
         return {"status": "unverifiable", "reason": "審查途中檔案被改（指紋與第一次收到時不同）"}
     return {"status": "ok", "lines": text.splitlines()}
+
+
 def check_refs(name: str, refs: list[dict], root: Path, ledger: dict):
     """Return (errors, unverifiable). Unverifiable items also go into ledger['auto_problems']."""
     errors: list[dict] = []
