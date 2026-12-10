@@ -1,2 +1,0 @@
-{"version": 1, "parent_session": "p", "parent_stage": "review", "parent_attempt": 1, "call_id": "c1",
- "input_sha256": "00", "required_outputs": ["report"], "result_type": "not-the-right-type", "resume": ["x"]}
