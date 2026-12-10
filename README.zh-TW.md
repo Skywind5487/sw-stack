@@ -8,7 +8,9 @@
 
 | Skill | 版本 | 來源 commit |
 |---|---|---|
-| `skills/meta-test-review`（唯讀 Meta-test） | 1.1.0 | 見 `SOURCE_COMMIT` |
+| `skills/meta-test-review`（唯讀 Meta-test） | 2.0.0 | 見 `SOURCE_COMMIT` |
+
+**2.0.0 是不相容的改版。** 結果改為 `pass`／`fail`／`pending`（舊的 `unknown` 廢除；`pending` 要寫原因與下一步），判斷表單多了必填的 `hardcoded_values` 清單，表單版本是 `meta-test-forms/3`。第 1、2 版的檔案會被退回並附說明，要重做，不會自動轉換。
 
 ## 內容結構
 

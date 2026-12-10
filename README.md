@@ -8,9 +8,11 @@ A release repo of selected skills. Day-to-day development happens elsewhere; onl
 
 | Skill | Version |
 |---|---|
-| `skills/meta-test-review` — read-only Meta-test | 1.1.0 |
+| `skills/meta-test-review` — read-only Meta-test | 2.0.0 |
 
 `SOURCE_COMMIT` records the upstream commit the copy came from.
+
+**2.0.0 is a breaking change.** Results are now `pass` / `fail` / `pending` (the old `unknown` is gone; a `pending` carries reasons and a next step), the judgment form has a required `hardcoded_values` list, and the form version is `meta-test-forms/3`. Files written with version 1 or 2 are rejected with a note and must be redone; they are never converted automatically.
 
 ## What the Meta-test does
 
