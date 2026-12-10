@@ -8,7 +8,7 @@
 
 | Skill | 版本 | 來源 commit |
 |---|---|---|
-| `skills/meta-test-review`（唯讀 Meta-test） | 1.0.0 | 見 `SOURCE_COMMIT` |
+| `skills/meta-test-review`（唯讀 Meta-test） | 1.1.0 | 見 `SOURCE_COMMIT` |
 
 ## 內容結構
 

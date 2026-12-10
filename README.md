@@ -8,7 +8,7 @@ A release repo of selected skills. Day-to-day development happens elsewhere; onl
 
 | Skill | Version |
 |---|---|
-| `skills/meta-test-review` — read-only Meta-test | 1.0.0 |
+| `skills/meta-test-review` — read-only Meta-test | 1.1.0 |
 
 `SOURCE_COMMIT` records the upstream commit the copy came from.
 
